@@ -1,19 +1,23 @@
 <div align="center">
 
-<img src="./assets/profile-cover.svg" alt="0x4rthur profile cover" width="100%" />
-
-<br />
-
-[![GitHub](https://www.shieldcn.dev/badge/GitHub-%400x4rthur-181717.svg?logo=github&variant=branded)](https://github.com/0x4rthur)
-
-[![GitHub Followers](https://www.shieldcn.dev/github/followers/0x4rthur.svg?variant=secondary)](https://github.com/0x4rthur?tab=followers) [![GitHub Stars](https://www.shieldcn.dev/github/user-stars/0x4rthur.svg?variant=secondary)](https://github.com/0x4rthur?tab=repositories) [![Public Repos](https://www.shieldcn.dev/badge/Repos-3-2563eb.svg?logo=github&variant=secondary)](https://github.com/0x4rthur?tab=repositories) ![Location](https://www.shieldcn.dev/badge/Location-Blockchain-6366f1.svg?logo=googlemaps&variant=ghost)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/neofetch-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./assets/neofetch-light.svg">
+  <img alt="arthur@chequer — neofetch" src="./assets/neofetch-dark.svg" width="100%">
+</picture>
 
 </div>
 
-## Skills & Technologies
+### 🛠️ Stack
 
-![JavaScript](https://www.shieldcn.dev/badge/-JavaScript-F7DF1E.svg?logo=javascript&variant=branded) ![Python](https://www.shieldcn.dev/badge/-Python-3776AB.svg?logo=python&variant=branded) ![Radix UI](https://www.shieldcn.dev/badge/-Radix_UI-000000.svg?logo=radixui&variant=branded) ![React](https://www.shieldcn.dev/badge/-React-61DAFB.svg?logo=react&variant=branded) ![Tailwind CSS](https://www.shieldcn.dev/badge/-Tailwind_CSS-06B6D4.svg?logo=tailwindcss&variant=branded) ![Vite](https://www.shieldcn.dev/badge/-Vite-646CFF.svg?logo=vite&variant=branded)
+![TypeScript](https://www.shieldcn.dev/badge/-TypeScript-3178C6.svg?logo=typescript&variant=branded) ![JavaScript](https://www.shieldcn.dev/badge/-JavaScript-F7DF1E.svg?logo=javascript&variant=branded) ![Python](https://www.shieldcn.dev/badge/-Python-3776AB.svg?logo=python&variant=branded) ![React](https://www.shieldcn.dev/badge/-React-61DAFB.svg?logo=react&variant=branded) ![Tauri](https://www.shieldcn.dev/badge/-Tauri-24C8D8.svg?logo=tauri&variant=branded) ![Vite](https://www.shieldcn.dev/badge/-Vite-646CFF.svg?logo=vite&variant=branded) ![Tailwind CSS](https://www.shieldcn.dev/badge/-Tailwind_CSS-06B6D4.svg?logo=tailwindcss&variant=branded) ![Power BI](https://www.shieldcn.dev/badge/-Power_BI-F2C811.svg?logo=powerbi&variant=branded)
 
----
+### 🚀 Projects
 
-<sub>Badges generated with [shieldcn](https://shieldcn.dev/gen/profile)</sub>
+| | |
+|---|---|
+| [**imprompt**](https://github.com/0x4rthur/imprompt) | Refine any prompt in place with a double Ctrl+C — Tauri 2 desktop app (EN/PT) |
+| [**textvision**](https://github.com/0x4rthur/textvision) | Real-time digital magnifier with OCR and offline TTS for low-vision users |
+| **chordfier** | AI chord recognition app *(coming soon)* |
+
+<sub>Card regenerated daily by <a href="./.github/workflows/neofetch.yml">GitHub Actions</a> · <a href="https://arthurchequer.com">arthurchequer.com</a></sub>

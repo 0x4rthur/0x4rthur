@@ -10,7 +10,7 @@
 
 ### 🛠️ Stack
 
-![TypeScript](https://www.shieldcn.dev/badge/-TypeScript-3178C6.svg?logo=typescript&variant=branded) ![JavaScript](https://www.shieldcn.dev/badge/-JavaScript-F7DF1E.svg?logo=javascript&variant=branded) ![Python](https://www.shieldcn.dev/badge/-Python-3776AB.svg?logo=python&variant=branded) ![React](https://www.shieldcn.dev/badge/-React-61DAFB.svg?logo=react&variant=branded) ![Tauri](https://www.shieldcn.dev/badge/-Tauri-24C8D8.svg?logo=tauri&variant=branded) ![Vite](https://www.shieldcn.dev/badge/-Vite-646CFF.svg?logo=vite&variant=branded) ![Tailwind CSS](https://www.shieldcn.dev/badge/-Tailwind_CSS-06B6D4.svg?logo=tailwindcss&variant=branded) ![Power BI](https://www.shieldcn.dev/badge/-Power_BI-F2C811.svg?logo=powerbi&variant=branded)
+![TypeScript](https://www.shieldcn.dev/badge/-TypeScript-3178C6.svg?logo=typescript&variant=branded) ![JavaScript](https://www.shieldcn.dev/badge/-JavaScript-F7DF1E.svg?logo=javascript&variant=branded) ![Python](https://www.shieldcn.dev/badge/-Python-3776AB.svg?logo=python&variant=branded) ![React](https://www.shieldcn.dev/badge/-React-61DAFB.svg?logo=react&variant=branded) ![Tauri](https://www.shieldcn.dev/badge/-Tauri-24C8D8.svg?logo=tauri&variant=branded) ![Vite](https://www.shieldcn.dev/badge/-Vite-646CFF.svg?logo=vite&variant=branded) ![Tailwind CSS](https://www.shieldcn.dev/badge/-Tailwind_CSS-06B6D4.svg?logo=tailwindcss&variant=branded)
 
 ### 🚀 Projects
 

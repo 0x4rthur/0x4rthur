@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="96" viewBox="0 0 1000 96" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace" role="img" aria-label="Stack: TypeScript, JavaScript, Python, React, Tauri, Vite, Tailwind CSS">
+<rect x=".5" y=".5" width="999" height="95" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<text x="24" y="32" font-size="14"><tspan fill="#1a7f37">❯</tspan><tspan fill="#1f2328"> ls </tspan><tspan fill="#0550ae">~/stack</tspan></text>
+<rect x="24" y="48" width="128.0" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="40" cy="64.0" r="4.5" fill="#3178c6"/><text x="52" y="68.5" font-size="14" fill="#1f2328">TypeScript</text>
+<rect x="186.53333333333333" y="48" width="128.0" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="202.53333333333333" cy="64.0" r="4.5" fill="#f1e05a"/><text x="214.53333333333333" y="68.5" font-size="14" fill="#1f2328">JavaScript</text>
+<rect x="349.06666666666666" y="48" width="94.4" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="365.06666666666666" cy="64.0" r="4.5" fill="#3572a5"/><text x="377.06666666666666" y="68.5" font-size="14" fill="#1f2328">Python</text>
+<rect x="478.0" y="48" width="86.0" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="494.0" cy="64.0" r="4.5" fill="#61dafb"/><text x="506.0" y="68.5" font-size="14" fill="#1f2328">React</text>
+<rect x="598.5333333333333" y="48" width="86.0" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="614.5333333333333" cy="64.0" r="4.5" fill="#24c8d8"/><text x="626.5333333333333" y="68.5" font-size="14" fill="#1f2328">Tauri</text>
+<rect x="719.0666666666666" y="48" width="77.6" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="735.0666666666666" cy="64.0" r="4.5" fill="#646cff"/><text x="747.0666666666666" y="68.5" font-size="14" fill="#1f2328">Vite</text>
+<rect x="831.1999999999999" y="48" width="144.8" height="32" rx="6" fill="#f6f8fa" stroke="#d0d7de"/><circle cx="847.1999999999999" cy="64.0" r="4.5" fill="#38bdf8"/><text x="859.1999999999999" y="68.5" font-size="14" fill="#1f2328">Tailwind CSS</text>
+</svg>

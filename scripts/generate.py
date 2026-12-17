@@ -275,8 +275,88 @@ def build(theme, anim):
     return "\n".join(s)
 
 
+# ---------------------------------------------------------------- stack e projetos
+LANG_COLORS = {
+    "TypeScript": "#3178c6", "JavaScript": "#f1e05a", "Python": "#3572a5",
+    "React": "#61dafb", "Tauri": "#24c8d8", "Vite": "#646cff",
+    "Tailwind CSS": "#38bdf8", "Rust": "#dea584", "Kotlin": "#a97bff",
+}
+STACK = ["TypeScript", "JavaScript", "Python", "React", "Tauri", "Vite", "Tailwind CSS"]
+PROJECTS = [
+    dict(name="imprompt", desc="Refine any prompt in place with a double Ctrl+C. Desktop app, EN/PT.",
+         langs=["TypeScript", "Rust"], tag="Tauri 2", url="https://github.com/0x4rthur/imprompt"),
+    dict(name="textvision", desc="Real-time digital magnifier with OCR and offline TTS for low-vision users.",
+         langs=["Python"], tag="OCR · TTS", url="https://github.com/0x4rthur/textvision"),
+    dict(name="chordfier", desc="AI chord recognition app: point it at a song, get the chords.",
+         langs=["Kotlin", "Python"], tag="coming soon", url=None),
+]
+SW, CARD_W, CARD_H = 1000, 320, 150
+
+
+def _wrap(text, width):
+    lines, cur = [], ""
+    for word in text.split():
+        if cur and len(cur) + 1 + len(word) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    return lines + [cur] if cur else lines
+
+
+def build_stack(theme):
+    t = THEMES[theme]
+    fs, h = 14, 32
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{SW}" height="96" viewBox="0 0 {SW} 96" '
+         f'font-family="{FONT}" role="img" aria-label="Stack: {", ".join(STACK)}">',
+         f'<rect x=".5" y=".5" width="{SW - 1}" height="95" rx="10" fill="{t["bg"]}" stroke="{t["border"]}"/>',
+         f'<text x="24" y="32" font-size="14"><tspan fill="{t["prompt"]}">❯</tspan>'
+         f'<tspan fill="{t["val"]}"> ls </tspan><tspan fill="{t["key"]}">~/stack</tspan></text>']
+    widths = [30 + len(n) * fs * 0.6 + 14 for n in STACK]
+    gap = (SW - 48 - sum(widths)) / (len(STACK) - 1)    # ocupa a largura toda
+    x = 24
+    for name, w in zip(STACK, widths):
+        s.append(f'<rect x="{x}" y="48" width="{w:.1f}" height="{h}" rx="6" fill="{t["bar"]}" stroke="{t["border"]}"/>'
+                 f'<circle cx="{x + 16}" cy="{48 + h / 2}" r="4.5" fill="{LANG_COLORS[name]}"/>'
+                 f'<text x="{x + 28}" y="{48 + h / 2 + 4.5}" font-size="{fs}" fill="{t["val"]}">{escape(name)}</text>')
+        x += w + gap
+    s.append('</svg>')
+    return "\n".join(s)
+
+
+def build_project(theme, pr):
+    t = THEMES[theme]
+    W_, H_ = CARD_W, CARD_H
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W_}" height="{H_}" viewBox="0 0 {W_} {H_}" '
+         f'font-family="{FONT}" role="img" aria-label="{pr["name"]}: {escape(pr["desc"])}">',
+         f'<rect x=".5" y=".5" width="{W_ - 1}" height="{H_ - 1}" rx="10" fill="{t["bg"]}" stroke="{t["border"]}"/>',
+         f'<path d="M.5 28V10.5a10 10 0 0 1 10-10h{W_ - 21}a10 10 0 0 1 10 10V28z" fill="{t["bar"]}"/>',
+         f'<line x1="0" y1="28" x2="{W_}" y2="28" stroke="{t["border"]}"/>']
+    for j, c in enumerate(("#ff5f57", "#febc2e", "#28c840")):
+        s.append(f'<circle cx="{16 + j * 15}" cy="14.5" r="4.5" fill="{c}"/>')
+    s.append(f'<text x="{W_ / 2}" y="18.5" text-anchor="middle" font-size="11" fill="{t["title"]}">~/projects/{pr["name"]}</text>')
+    s.append(f'<text x="18" y="56" font-size="17" font-weight="700" fill="{t["key"]}">{pr["name"]}</text>')
+    for i, line in enumerate(_wrap(pr["desc"], 38)[:3]):
+        s.append(f'<text x="18" y="{80 + i * 17}" font-size="12.5" fill="{t["val"]}">{escape(line)}</text>')
+    x = 18
+    for lang in pr["langs"]:
+        s.append(f'<circle cx="{x + 5}" cy="{H_ - 19}" r="5" fill="{LANG_COLORS[lang]}"/>'
+                 f'<text x="{x + 15}" y="{H_ - 15}" font-size="12" fill="{t["title"]}">{lang}</text>')
+        x += 15 + len(lang) * 7.2 + 14
+    tw = len(pr["tag"]) * 6.6 + 16
+    s.append(f'<rect x="{W_ - 18 - tw:.1f}" y="{H_ - 31}" width="{tw:.1f}" height="22" rx="11" fill="none" '
+             f'stroke="{t["prompt"] if pr["url"] is None else t["border"]}"/>'
+             f'<text x="{W_ - 18 - tw / 2:.1f}" y="{H_ - 16}" text-anchor="middle" font-size="11" '
+             f'fill="{t["prompt"] if pr["url"] is None else t["title"]}">{escape(pr["tag"])}</text>')
+    s.append('</svg>')
+    return "\n".join(s)
+
+
 if __name__ == "__main__":
     anim = ascii_animation()
     for th in THEMES:
         (ROOT / "assets" / f"neofetch-{th}.svg").write_text(build(th, anim), encoding="utf-8")
+        (ROOT / "assets" / f"stack-{th}.svg").write_text(build_stack(th), encoding="utf-8")
+        for pr in PROJECTS:
+            (ROOT / "assets" / f"project-{pr['name']}-{th}.svg").write_text(build_project(th, pr), encoding="utf-8")
     print("ok", f"{len(anim[1])} frames, {sum(anim[0])} linhas fixas, ciclo de {PERIOD}s")

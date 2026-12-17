@@ -46,8 +46,20 @@ COLS, ROWS = 58, 31
 IFS, ILH = 14, 20.5  # fonte/linha do painel de info
 ICW = IFS * 0.6
 INFO_W = 54        # largura (em caracteres) das linhas de info
-FPS = 10           # amostragem da linha do tempo da animação
-PERIOD = 12        # segundos de um ciclo completo (esquerda -> direita -> esquerda)
+POSES = 96         # poses pré-renderizadas ao longo do caminho do olhar
+PERIOD = 16        # segundos de um ciclo completo
+# Caminho do olhar (yaw, pitch): -1 esquerda / +1 direita, +1 cima / -1 baixo.
+# É uma curva fechada e suave (Catmull-Rom), percorrida sem nunca parar.
+GAZE = [
+    (-1.00, 0.00),   # olhando à esquerda
+    (-0.55, 0.45),   # começa a virar e erguer o olhar
+    (0.05, 0.85),    # de frente, olhando um pouco para cima
+    (0.70, 0.45),
+    (1.00, 0.00),    # olhando à direita
+    (0.55, -0.40),   # volta abaixando levemente
+    (-0.05, -0.55),  # de frente, olhando um pouco para baixo
+    (-0.70, -0.30),
+]
 RAMP = " .,:-=+*%#@"
 
 W = 1000
@@ -97,6 +109,7 @@ def fetch_stats():
 PIVOT_X, PIVOT_Y = 160, 250   # pescoço: pivô da inclinação (px do avatar)
 SHIFT = 0.16                  # quanto o interior desliza durante o giro
 SUB = 3                       # subamostras por célula (por eixo)
+LIFT, SLIDE = 9.0, 7.0        # px: quanto a cabeça sobe e o rosto desliza no pitch
 
 
 def _smooth(t):               # curva de jerk mínimo: aceleração natural
@@ -147,7 +160,7 @@ def _bilinear(g, x, y, w, h):
     return (r0[x0] * (1 - fx) + r0[x0 + 1] * fx) * (1 - fy) + (r1[x0] * (1 - fx) + r1[x0 + 1] * fx) * fy
 
 
-def render_pose(src, yaw, roll, nod):
+def render_pose(src, yaw, pitch=0.0, roll=0.0, nod=0.0):
     """yaw: -1 = olhando à esquerda (original), +1 = olhando à direita."""
     grid, mirror, spans, mspans, w, h = src
     g = (yaw + 1) / 2                        # progresso geométrico do giro
@@ -166,6 +179,9 @@ def render_pose(src, yaw, roll, nod):
                     dx, dy = x - PIVOT_X, y - PIVOT_Y
                     x = PIVOT_X + dx * math.cos(ang) - dy * math.sin(ang)
                     y = PIVOT_Y + dx * math.sin(ang) + dy * math.cos(ang) - nod * k
+                    # pitch: a cabeça sobe/desce (o pescoço estica) e o rosto desliza
+                    face = math.sin(math.pi * min(max((y - 40) / 200, 0.0), 1.0)) * k
+                    y += pitch * (LIFT * k + SLIDE * face)
                     yi = int(y + 0.5)
                     if not 0 <= yi < h or not spans[yi]:
                         continue
@@ -195,54 +211,87 @@ def render_pose(src, yaw, roll, nod):
     return lines
 
 
-def _motion():
-    """Linha do tempo (yaw, roll, nod) por amostra, em FPS, sem nenhuma pausa.
+def _catmull(p0, p1, p2, p3, t):
+    t2, t3 = t * t, t * t * t
+    return tuple(0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
+                 for a, b, c, d in zip(p0, p1, p2, p3))
 
-    O giro esquerda -> direita -> esquerda é uma curva contínua que só
-    desacelera nas pontas; por cima dela há micro-movimentos (respiração,
-    balanço, inclinação) para a cabeça nunca ficar parada. Todos os termos
-    são harmônicos do período, então o loop emenda sem salto.
-    """
-    n = round(PERIOD * FPS)
-    tau = 2 * math.pi
 
-    def yaw_base(t):              # -1 (esquerda) .. +1 (direita), demora mais nas pontas
-        c = -math.cos(tau * t / PERIOD)
-        return math.copysign(abs(c) ** 0.6, c)
+def _gaze(u):
+    """Ponto do caminho fechado para u em [0, 1)."""
+    n = len(GAZE)
+    x = (u % 1.0) * n
+    i = int(x)
+    return _catmull(GAZE[(i - 1) % n], GAZE[i], GAZE[(i + 1) % n], GAZE[(i + 2) % n], x - i)
 
-    out = []
-    for f in range(n):
-        t = f / FPS
-        dt = 1 / FPS
-        vel = (yaw_base(t + dt / 2) - yaw_base(t - dt / 2)) / dt      # velocidade do giro
-        yaw = (yaw_base(t)
-               + 0.07 * math.sin(tau * 3 * t / PERIOD + 0.6)           # balanço lento
-               + 0.035 * math.sin(tau * 7 * t / PERIOD + 1.9))         # micro ajuste
-        roll = (math.radians(1.8) * vel                                 # inclina para onde gira
-                + math.radians(1.4) * math.sin(tau * 2 * t / PERIOD + 0.3)
-                + math.radians(0.6) * math.sin(tau * 5 * t / PERIOD + 2.2))
-        nod = (2.6 * abs(vel)                                           # desce um pouco ao girar
-               + 2.2 * math.sin(tau * 4 * t / PERIOD)                   # respiração
-               + 0.9 * math.sin(tau * 9 * t / PERIOD + 0.8))
-        out.append((yaw, roll, nod))
+
+def _pose_params():
+    """POSES pontos igualmente espaçados (por comprimento) ao longo do caminho."""
+    dense = [_gaze(i / 4000) for i in range(4001)]
+    acc = [0.0]
+    for a, b in zip(dense, dense[1:]):
+        acc.append(acc[-1] + math.dist(a, b))
+    out, j = [], 0
+    for k in range(POSES):
+        target = acc[-1] * k / POSES
+        while acc[j + 1] < target:
+            j += 1
+        out.append(dense[j])
     return out
 
 
-def ascii_animation():
-    """Retorna (frames únicos, sequência de índices por amostra)."""
+def _progress(t):
+    """Posição no caminho (0..1) no tempo t: velocidade varia, mas nunca zera."""
+    x = t / PERIOD
+    # mais devagar perto das laterais (u=0 e u=.5), nunca parado
+    return x - 0.035 * math.sin(4 * math.pi * x)
+
+
+def ascii_poses():
     src = _load()
-    cache, frames, seq = {}, [], []
-    for yaw, roll, nod in _motion():
-        key = (round(yaw, 3), round(roll, 4), round(nod, 2))
-        if key not in cache:
-            lines = render_pose(src, yaw, roll, nod)
-            txt = "\n".join(lines)
-            if txt not in cache:
-                cache[txt] = len(frames)
-                frames.append(lines)
-            cache[key] = cache[txt]
-        seq.append(cache[key])
-    return frames, seq
+    return [render_pose(src, yaw, pitch) for yaw, pitch in _pose_params()]
+
+
+def _simplify(pts, eps=0.004):
+    """Douglas-Peucker: mantém só os pontos que mudam a forma da curva."""
+    if len(pts) < 3:
+        return pts
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    best, idx = 0.0, 0
+    for i in range(1, len(pts) - 1):
+        x, y = pts[i]
+        d = abs(y - (y0 + (y1 - y0) * (x - x0) / (x1 - x0)))
+        if d > best:
+            best, idx = d, i
+    if best <= eps:
+        return [pts[0], pts[-1]]
+    return _simplify(pts[:idx + 1], eps)[:-1] + _simplify(pts[idx:], eps)
+
+
+def _pose_opacity(k, samples=6000):
+    """Curva de opacidade da pose k ao longo do ciclo.
+
+    A pose atual fica opaca e a vizinha entra/sai por cima dela, então um
+    caractere que não muda entre poses nunca perde brilho (sem "piscar").
+    """
+    pts = []
+    for i in range(samples + 1):
+        q = (_progress(i / samples * PERIOD) % 1.0) * POSES
+        d = abs(q - k)
+        d = min(d, POSES - d)                    # o caminho é fechado
+        pts.append((i / samples, min(max(2 * (1 - d), 0.0), 1.0)))
+    pts = _simplify(pts)
+    return ";".join(f"{x:.4f}" for x, _ in pts), ";".join(f"{y:.3f}".rstrip("0").rstrip(".") or "0" for _, y in pts)
+
+
+def _wave(kind, vals, dur, extra=""):
+    """animateTransform senoidal (ease-in-out entre os extremos)."""
+    n = len(vals) - 1
+    kt = ";".join(f"{i / n:.4f}" for i in range(n + 1))
+    ks = ";".join([".45 0 .55 1"] * n)
+    return (f'<animateTransform attributeName="transform" type="{kind}" values="{";".join(vals)}" '
+            f'keyTimes="{kt}" calcMode="spline" keySplines="{ks}" dur="{dur}s" '
+            f'repeatCount="indefinite"{extra}/>')
 
 
 def info_lines(stats):
@@ -262,20 +311,7 @@ def info_lines(stats):
     return out
 
 
-def _timeline(seq, idx):
-    """keyTimes/values discretos de opacidade para o frame idx."""
-    n = len(seq)
-    kt, vals, prev = [], [], None
-    for i, f in enumerate(seq):
-        on = "1" if f == idx else "0"
-        if on != prev:
-            kt.append(i / n)
-            vals.append(on)
-            prev = on
-    return ";".join(f"{k:.4f}" for k in kt), ";".join(vals)
-
-
-def build(theme, stats, frames, seq):
+def build(theme, stats, frames):
     t = THEMES[theme]
     lines = info_lines(stats)
     H = round(max(ASC_Y + ROWS * LH + 24, TOP + 10 + (len(lines) + 1) * ILH + 40))
@@ -303,18 +339,29 @@ def build(theme, stats, frames, seq):
     for j, c in enumerate(("#ff5f57", "#febc2e", "#28c840")):
         a(f'<circle cx="{18 + j * 18}" cy="15.5" r="5.5" fill="{c}"/>')
     a(f'<text x="{W / 2}" y="20" text-anchor="middle" font-size="12" fill="{t["title"]}">{USER}@github: ~</text>')
-    # ASCII animado
-    a(f'<g clip-path="url(#reveal)" font-size="{FS}" fill="url(#g)" xml:space="preserve">')
-    total = len(seq) / FPS
+    # ASCII animado: poses do giro em crossfade contínuo + micro-movimentos
+    # (respiração, balanço, inclinação) como transformações suaves do SVG.
+    px = ASC_X + 160 / 326 * COLS * CW            # pivô no pescoço
+    py = ASC_Y + 250 / 326 * ROWS * LH
+    a(f'<g clip-path="url(#reveal)" font-size="{FS}" fill="url(#g)" xml:space="preserve" '
+      'text-rendering="geometricPrecision">')
+    a('<g>' + _wave("translate", ["0 -1.3", "0 1.3", "0 -1.3"], PERIOD / 3) +          # respiração
+      '<g>' + _wave("translate", ["-1.6 0", "1.6 0", "-1.6 0"], PERIOD / 2) +          # balanço
+      # inclinação: oscila entre ~0,3° e ~2,9° e nunca passa por 0°. Com a
+      # linha de base do texto exatamente horizontal o navegador "encaixa" os
+      # glifos no pixel e a cabeça dá um tranco de 1 px.
+      '<g>' + _wave("rotate", [f"{d} {px:.1f} {py:.1f}" for d in (0.6, 2.6, 0.6)], PERIOD / 2) +
+      '<g>' + _wave("rotate", [f"{d} {px:.1f} {py:.1f}" for d in (-0.3, 0.3, -0.3)], PERIOD / 4))
     for f, fr in enumerate(frames):
-        kt, vals = _timeline(seq, f)
-        a(f'<g opacity="{vals[0]}"><animate attributeName="opacity" calcMode="discrete" '
-          f'keyTimes="{kt}" values="{vals}" dur="{total:.2f}s" repeatCount="indefinite"/><text>')
+        kt, vals = _pose_opacity(f)
+        first = vals.split(";")[0]
+        a(f'<g opacity="{first}"><animate attributeName="opacity" keyTimes="{kt}" values="{vals}" '
+          f'dur="{PERIOD}s" repeatCount="indefinite"/><text>')
         for y, line in enumerate(fr):
             if line:
                 a(f'<tspan x="{ASC_X}" y="{ASC_Y + y * LH}">{escape(line)}</tspan>')
         a('</text></g>')
-    a('</g>')
+    a('</g></g></g></g></g>')
     # painel de info
     a(f'<g font-size="{IFS}" xml:space="preserve">')
     for i, (kind, data) in enumerate(lines):
@@ -343,7 +390,7 @@ def build(theme, stats, frames, seq):
 
 if __name__ == "__main__":
     stats = fetch_stats()
-    frames, seq = ascii_animation()
+    frames = ascii_poses()
     for th in THEMES:
-        (ROOT / "assets" / f"neofetch-{th}.svg").write_text(build(th, stats, frames, seq), encoding="utf-8")
-    print("ok", stats, f"{len(frames)} frames, {len(seq) / FPS:.1f}s")
+        (ROOT / "assets" / f"neofetch-{th}.svg").write_text(build(th, stats, frames), encoding="utf-8")
+    print("ok", stats, f"{len(frames)} poses, ciclo de {PERIOD}s")

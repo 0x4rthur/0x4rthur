@@ -7,7 +7,6 @@ Edite INFO abaixo para trocar os textos.
 import json
 import math
 import os
-import random
 import urllib.request
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -20,18 +19,16 @@ USER = "0x4rthur"
 # ---------------------------------------------------------------- conteúdo
 HEADER = "arthur@chequer"
 INFO = [
-    ("Role", "InfoSec Analyst · GRC & BI"),
-    ("Company", "RHI Magnesita"),
+    ("Role", "Information Security Analyst - GRC"),
     ("Location", "Brazil"),
     ("Uptime.Security", "3+ years"),
     ("Education", "MBA · AI, Data Science & Big Data"),
     None,
     ("Languages.Code", "TypeScript, Python, JavaScript"),
     ("Languages.Real", "Portuguese, English"),
-    ("Stack", "React, Tauri, Vite, Tailwind, Power BI"),
+    ("Stack", "React, Tailwind, Vite"),
     None,
-    ("Building", "chordfier · imprompt · textvision"),
-    ("Hobbies", "Game dev (Unreal, Blender), music"),
+    ("Building", "Chordfier - Imprompt"),
     ("Contact", None),
     ("Web", "arthurchequer.com"),
     ("GitHub", "github.com/0x4rthur"),
@@ -49,12 +46,11 @@ COLS, ROWS = 58, 31
 IFS, ILH = 14, 20.5  # fonte/linha do painel de info
 ICW = IFS * 0.6
 INFO_W = 54        # largura (em caracteres) das linhas de info
-FRAMES, FRAME_DUR = 18, 0.11
+FPS = 12           # amostragem da linha do tempo da animação
 RAMP = " .,:-=+*%#@"
 
 W = 1000
 TOP = 44
-H = TOP + 10 + 20 * 20.5 + 40   # 19 linhas de info + prompt
 ASC_X, ASC_Y = 30, TOP + 52
 INFO_X = ASC_X + COLS * CW + 36
 
@@ -93,29 +89,157 @@ def fetch_stats():
 
 
 # ---------------------------------------------------------------- ASCII
-def ascii_frames():
+# Cabeça girando: a pose "olhando à esquerda" é o avatar original e a pose
+# "olhando à direita" é o espelho dele. Entre as duas, a silhueta de cada linha
+# é interpolada (o contorno iluminado continua na borda) e o interior desliza
+# na direção do giro; as duas fontes se fundem perto da pose frontal.
+PIVOT_X, PIVOT_Y = 160, 250   # pescoço: pivô da inclinação (px do avatar)
+SHIFT = 0.16                  # quanto o interior desliza durante o giro
+SUB = 3                       # subamostras por célula (por eixo)
+
+
+def _smooth(t):               # curva de jerk mínimo: aceleração natural
+    t = min(max(t, 0.0), 1.0)
+    return t * t * t * (10 - 15 * t + 6 * t * t)
+
+
+def _head_weight(y):          # inclinação: cabeça inteira, pescoço parcial, ombros nada
+    if y < 205:
+        return 1.0
+    if y > 280:
+        return 0.0
+    return 1.0 - (y - 205) / 75
+
+
+def _spans(g, w, h, thr=0.1):
+    raw = []
+    for row in g:
+        xs = [x for x in range(w) if row[x] > thr]
+        raw.append((xs[0], xs[-1]) if xs else None)
+    out = []                  # suaviza as bordas entre linhas vizinhas
+    for y in range(h):
+        near = [raw[j] for j in range(max(0, y - 2), min(h, y + 3)) if raw[j]]
+        if not raw[y] or not near:
+            out.append(None)
+        else:
+            out.append((sum(n[0] for n in near) / len(near), sum(n[1] for n in near) / len(near)))
+    return out
+
+
+def _load():
     img = Image.open(ROOT / "assets" / "avatar.png").convert("L")
-    img = img.resize((COLS, ROWS), Image.LANCZOS)
-    px = [[img.getpixel((x, y)) / 255 for x in range(COLS)] for y in range(ROWS)]
-    rnd = random.Random(7)
-    frames = []
-    for f in range(FRAMES):
-        pos = -0.35 + 1.7 * f / FRAMES          # faixa de luz diagonal
-        lines = []
-        for y in range(ROWS):
-            row = []
-            for x in range(COLS):
-                v = px[y][x]
-                if v < 0.06:
-                    row.append(" ")
-                    continue
-                p = (x / COLS * 0.6 + y / ROWS * 0.4)
-                v = v * 1.15 + 0.45 * math.exp(-((p - pos) ** 2) / 0.006) + rnd.uniform(-0.05, 0.05)
-                v = min(max(v, 0.08), 1)
-                row.append(RAMP[min(len(RAMP) - 1, int(v * (len(RAMP) - 1) + 0.5))])
-            lines.append("".join(row).rstrip().replace(" ", "\u00a0"))
-        frames.append(lines)
-    return frames
+    w, h = img.size
+    px = img.tobytes()
+    grid = [[px[y * w + x] / 255 for x in range(w)] for y in range(h)]
+    mirror = [row[::-1] for row in grid]
+    spans = _spans(grid, w, h)
+    mspans = [(w - 1 - sp[1], w - 1 - sp[0]) if sp else None for sp in spans]
+    return grid, mirror, spans, mspans, w, h
+
+
+def _bilinear(g, x, y, w, h):
+    if x < 0 or y < 0 or x >= w - 1 or y >= h - 1:
+        return 0.0
+    x0, y0 = int(x), int(y)
+    fx, fy = x - x0, y - y0
+    r0, r1 = g[y0], g[y0 + 1]
+    return (r0[x0] * (1 - fx) + r0[x0 + 1] * fx) * (1 - fy) + (r1[x0] * (1 - fx) + r1[x0 + 1] * fx) * fy
+
+
+def render_pose(src, yaw, roll, nod):
+    """yaw: -1 = olhando à esquerda (original), +1 = olhando à direita."""
+    grid, mirror, spans, mspans, w, h = src
+    g = (yaw + 1) / 2                        # progresso geométrico do giro
+    m = _smooth((g - 0.3) / 0.4)             # peso da fonte espelhada
+    lines = []
+    for cy in range(ROWS):
+        row = []
+        for cx in range(COLS):
+            tot = 0.0
+            for j in range(SUB):
+                for i in range(SUB):
+                    x = (cx + (i + 0.5) / SUB) / COLS * w
+                    y = (cy + (j + 0.5) / SUB) / ROWS * h
+                    k = _head_weight(y)
+                    ang = -roll * k               # inclinação em torno do pescoço
+                    dx, dy = x - PIVOT_X, y - PIVOT_Y
+                    x = PIVOT_X + dx * math.cos(ang) - dy * math.sin(ang)
+                    y = PIVOT_Y + dx * math.sin(ang) + dy * math.cos(ang) - nod * k
+                    yi = int(y + 0.5)
+                    if not 0 <= yi < h or not spans[yi]:
+                        continue
+                    (l0, r0), (l1, r1) = spans[yi], mspans[yi]
+                    lt, rt = l0 + (l1 - l0) * g, r0 + (r1 - r0) * g
+                    if rt - lt < 1:
+                        continue
+                    u = (x - lt) / (rt - lt)
+                    if not -0.02 <= u <= 1.02:
+                        continue
+                    bump = math.sin(math.pi * min(max(u, 0), 1))
+                    v = 0.0
+                    if m < 1:
+                        us = u - SHIFT * g * bump
+                        v += (1 - m) * _bilinear(grid, l0 + us * (r0 - l0), y, w, h)
+                    if m > 0:
+                        us = u + SHIFT * (1 - g) * bump
+                        v += m * _bilinear(mirror, l1 + us * (r1 - l1), y, w, h)
+                    tot += v
+            v = tot / (SUB * SUB)
+            if v < 0.06:
+                row.append(" ")
+                continue
+            v = min(max(v * 1.15, 0.08), 1)
+            row.append(RAMP[min(len(RAMP) - 1, int(v * (len(RAMP) - 1) + 0.5))])
+        lines.append("".join(row).rstrip().replace(" ", "\u00a0"))
+    return lines
+
+
+def _motion():
+    """Linha do tempo (yaw, roll, nod) por amostra, em FPS.
+
+    Segura olhando à esquerda, gira devagar para a direita com um leve
+    excesso e acomodação, segura, e volta. A cabeça inclina e desce um
+    pouco no meio do giro, como um movimento humano.
+    """
+    out = []
+
+    def hold(sec, yaw):
+        n = round(sec * FPS)
+        for _ in range(n):
+            out.append((yaw, 0.0, 0.0))
+
+    def turn(sec, y0, y1, overshoot, tilt, dip):
+        n = round(sec * FPS)
+        for f in range(1, n + 1):
+            t = f / n
+            e = _smooth(t)
+            y = y0 + (y1 - y0) * e
+            y += overshoot * (y1 - y0) * math.sin(math.pi * e) * e ** 3
+            arc = math.sin(math.pi * t)
+            out.append((y, tilt * arc, dip * arc))
+
+    hold(2.2, -1.0)
+    turn(3.4, -1.0, 1.0, 0.06, math.radians(3.5), 5.0)
+    hold(2.6, 1.0)
+    turn(3.0, 1.0, -1.0, 0.03, math.radians(-2.5), 4.0)
+    return out
+
+
+def ascii_animation():
+    """Retorna (frames únicos, sequência de índices por amostra)."""
+    src = _load()
+    cache, frames, seq = {}, [], []
+    for yaw, roll, nod in _motion():
+        key = (round(yaw, 3), round(roll, 4), round(nod, 2))
+        if key not in cache:
+            lines = render_pose(src, yaw, roll, nod)
+            txt = "\n".join(lines)
+            if txt not in cache:
+                cache[txt] = len(frames)
+                frames.append(lines)
+            cache[key] = cache[txt]
+        seq.append(cache[key])
+    return frames, seq
 
 
 def info_lines(stats):
@@ -135,19 +259,34 @@ def info_lines(stats):
     return out
 
 
-def build(theme, stats, frames):
+def _timeline(seq, idx):
+    """keyTimes/values discretos de opacidade para o frame idx."""
+    n = len(seq)
+    kt, vals, prev = [], [], None
+    for i, f in enumerate(seq):
+        on = "1" if f == idx else "0"
+        if on != prev:
+            kt.append(i / n)
+            vals.append(on)
+            prev = on
+    return ";".join(f"{k:.4f}" for k in kt), ";".join(vals)
+
+
+def build(theme, stats, frames, seq):
     t = THEMES[theme]
+    lines = info_lines(stats)
+    H = round(max(ASC_Y + ROWS * LH + 24, TOP + 10 + (len(lines) + 1) * ILH + 40))
     s = []
     a = s.append
     a(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
       f'font-family="{FONT}" role="img" aria-label="{USER} — neofetch">')
     a(f'<defs><linearGradient id="g" x1="0" y1="{ASC_Y}" x2="0" y2="{ASC_Y + ROWS * LH}" gradientUnits="userSpaceOnUse">'
-      f'<stop offset="0" stop-color="{t["g3"]}"/><stop offset=".55" stop-color="{t["g2"]}"/>'
+      f'<stop offset="0" stop-color="{t["g3"]}"/><stop offset=".55" stop-color="{t["g2"]}">'
+      f'<animate attributeName="offset" values=".55;.7;.55" dur="7s" repeatCount="indefinite"/></stop>'
       f'<stop offset="1" stop-color="{t["g1"]}"/></linearGradient>')
     a(f'<clipPath id="reveal"><rect x="0" y="{ASC_Y - 12}" width="{W}" height="0">'
       f'<animate attributeName="height" from="0" to="{ROWS * LH + 14}" begin=".2s" dur="1.4s" fill="freeze"/></rect></clipPath>')
     # clips de digitação
-    lines = info_lines(stats)
     t0 = 1.1
     for i, _ in enumerate(lines):
         b = t0 + i * 0.13
@@ -163,16 +302,11 @@ def build(theme, stats, frames):
     a(f'<text x="{W / 2}" y="20" text-anchor="middle" font-size="12" fill="{t["title"]}">{USER}@github: ~</text>')
     # ASCII animado
     a(f'<g clip-path="url(#reveal)" font-size="{FS}" fill="url(#g)" xml:space="preserve">')
-    n = len(frames)
-    total = n * FRAME_DUR
+    total = len(seq) / FPS
     for f, fr in enumerate(frames):
-        kt = sorted({0, f / n, (f + 1) / n, 1})
-        vals = ["1" if k == f / n else "0" for k in kt]
-        if f == n - 1:
-            vals[-1] = "0"
-        a(f'<g opacity="{1 if f == 0 else 0}"><animate attributeName="opacity" calcMode="discrete" '
-          f'keyTimes="{";".join(f"{k:.4f}" for k in kt)}" values="{";".join(vals)}" '
-          f'dur="{total:.2f}s" repeatCount="indefinite"/><text>')
+        kt, vals = _timeline(seq, f)
+        a(f'<g opacity="{vals[0]}"><animate attributeName="opacity" calcMode="discrete" '
+          f'keyTimes="{kt}" values="{vals}" dur="{total:.2f}s" repeatCount="indefinite"/><text>')
         for y, line in enumerate(fr):
             if line:
                 a(f'<tspan x="{ASC_X}" y="{ASC_Y + y * LH}">{escape(line)}</tspan>')
@@ -206,7 +340,7 @@ def build(theme, stats, frames):
 
 if __name__ == "__main__":
     stats = fetch_stats()
-    frames = ascii_frames()
+    frames, seq = ascii_animation()
     for th in THEMES:
-        (ROOT / "assets" / f"neofetch-{th}.svg").write_text(build(th, stats, frames), encoding="utf-8")
-    print("ok", stats)
+        (ROOT / "assets" / f"neofetch-{th}.svg").write_text(build(th, stats, frames, seq), encoding="utf-8")
+    print("ok", stats, f"{len(frames)} frames, {len(seq) / FPS:.1f}s")

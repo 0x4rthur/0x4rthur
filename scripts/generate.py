@@ -4,6 +4,7 @@ Uso local:   python scripts/generate.py
 No Actions:  roda quando o script ou o avatar mudam.
 Edite INFO abaixo para trocar os textos.
 """
+import json
 import math
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -275,8 +276,91 @@ def build(theme, anim):
     return "\n".join(s)
 
 
+# ---------------------------------------------------------------- stack e projetos
+# Logos: Simple Icons (CC0), em scripts/icons.json, desenhados num quadro 24x24.
+ICONS = json.loads((ROOT / "scripts" / "icons.json").read_text(encoding="utf-8"))["icons"]
+ICON_COLORS = {   # (dark, light): a cor da marca, ajustada quando some no fundo
+    "TypeScript": ("#3178c6", "#3178c6"), "JavaScript": ("#f7df1e", "#c9a900"),
+    "Python": ("#4b8bbe", "#3776ab"), "React": ("#61dafb", "#149eca"),
+    "Tauri": ("#24c8d8", "#1a9fac"), "Vite": ("#8f95ff", "#646cff"),
+    "Tailwind CSS": ("#38bdf8", "#0ea5e9"), "Rust": ("#dea584", "#b7410e"),
+    "Kotlin": ("#a97bff", "#7f52ff"), "Android": ("#3ddc84", "#2e9e5b"),
+}
+STACK = ["TypeScript", "JavaScript", "Python", "React", "Tauri", "Vite", "Tailwind CSS"]
+PROJECTS = [
+    dict(name="imprompt", desc="Refine any prompt in place with a double Ctrl+C. Desktop app in English and Portuguese.",
+         langs=["TypeScript", "Rust", "Tauri"]),
+    dict(name="chordfier", desc="AI chord recognition app: point it at a song and get the chords in real time.",
+         langs=["Kotlin", "Python", "Android"]),
+]
+SW, CARD_W, CARD_H = 1000, 490, 176
+
+
+def _icon(name, theme, x, y, size):
+    color = ICON_COLORS[name][0 if theme == "dark" else 1]
+    return (f'<path transform="translate({x:.1f} {y:.1f}) scale({size / 24:.4f})" '
+            f'fill="{color}" d="{ICONS[name]}"/>')
+
+
+def _wrap(text, width):
+    lines, cur = [], ""
+    for word in text.split():
+        if cur and len(cur) + 1 + len(word) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    return lines + [cur] if cur else lines
+
+
+def build_stack(theme):
+    t = THEMES[theme]
+    fs, ch, ic, top, H_ = 14, 42, 18, 58, 128
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{SW}" height="{H_}" viewBox="0 0 {SW} {H_}" '
+         f'font-family="{FONT}" role="img" aria-label="Stack: {", ".join(STACK)}">',
+         f'<rect x=".5" y=".5" width="{SW - 1}" height="{H_ - 1}" rx="10" fill="{t["bg"]}" stroke="{t["border"]}"/>',
+         f'<text x="28" y="36" font-size="14"><tspan fill="{t["prompt"]}">❯</tspan>'
+         f'<tspan fill="{t["val"]}"> ls </tspan><tspan fill="{t["key"]}">~/stack</tspan></text>']
+    widths = [16 + ic + 10 + len(n) * fs * 0.6 + 18 for n in STACK]
+    gap = (SW - 56 - sum(widths)) / (len(STACK) - 1)
+    x = 28
+    for name, w in zip(STACK, widths):
+        s.append(f'<rect x="{x:.1f}" y="{top}" width="{w:.1f}" height="{ch}" rx="8" fill="{t["bar"]}" stroke="{t["border"]}"/>')
+        s.append(_icon(name, theme, x + 16, top + (ch - ic) / 2, ic))
+        s.append(f'<text x="{x + 16 + ic + 10:.1f}" y="{top + ch / 2 + 5}" font-size="{fs}" fill="{t["val"]}">{escape(name)}</text>')
+        x += w + gap
+    s.append('</svg>')
+    return "\n".join(s)
+
+
+def build_project(theme, pr):
+    t = THEMES[theme]
+    W_, H_ = CARD_W, CARD_H
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W_}" height="{H_}" viewBox="0 0 {W_} {H_}" '
+         f'font-family="{FONT}" role="img" aria-label="{pr["name"]}: {escape(pr["desc"])}">',
+         f'<rect x=".5" y=".5" width="{W_ - 1}" height="{H_ - 1}" rx="10" fill="{t["bg"]}" stroke="{t["border"]}"/>',
+         f'<path d="M.5 32V10.5a10 10 0 0 1 10-10h{W_ - 21}a10 10 0 0 1 10 10V32z" fill="{t["bar"]}"/>',
+         f'<line x1="0" y1="32" x2="{W_}" y2="32" stroke="{t["border"]}"/>']
+    for j, c in enumerate(("#ff5f57", "#febc2e", "#28c840")):
+        s.append(f'<circle cx="{18 + j * 17}" cy="16.5" r="5" fill="{c}"/>')
+    s.append(f'<text x="{W_ / 2}" y="21" text-anchor="middle" font-size="12" fill="{t["title"]}">~/projects/{pr["name"]}</text>')
+    s.append(f'<text x="24" y="70" font-size="19" font-weight="700" fill="{t["key"]}">{pr["name"]}</text>')
+    for i, line in enumerate(_wrap(pr["desc"], 52)[:2]):
+        s.append(f'<text x="24" y="{98 + i * 20}" font-size="13.5" fill="{t["val"]}">{escape(line)}</text>')
+    x = 24
+    for lang in pr["langs"]:
+        s.append(_icon(lang, theme, x, H_ - 34, 16))
+        s.append(f'<text x="{x + 23}" y="{H_ - 21}" font-size="12.5" fill="{t["title"]}">{lang}</text>')
+        x += 23 + len(lang) * 7.5 + 22
+    s.append('</svg>')
+    return "\n".join(s)
+
+
 if __name__ == "__main__":
     anim = ascii_animation()
     for th in THEMES:
         (ROOT / "assets" / f"neofetch-{th}.svg").write_text(build(th, anim), encoding="utf-8")
+        (ROOT / "assets" / f"stack-{th}.svg").write_text(build_stack(th), encoding="utf-8")
+        for pr in PROJECTS:
+            (ROOT / "assets" / f"project-{pr['name']}-{th}.svg").write_text(build_project(th, pr), encoding="utf-8")
     print("ok", f"{len(anim[1])} frames, {sum(anim[0])} linhas fixas, ciclo de {PERIOD}s")

@@ -46,7 +46,8 @@ COLS, ROWS = 58, 31
 IFS, ILH = 14, 20.5  # fonte/linha do painel de info
 ICW = IFS * 0.6
 INFO_W = 54        # largura (em caracteres) das linhas de info
-FPS = 12           # amostragem da linha do tempo da animação
+FPS = 10           # amostragem da linha do tempo da animação
+PERIOD = 12        # segundos de um ciclo completo (esquerda -> direita -> esquerda)
 RAMP = " .,:-=+*%#@"
 
 W = 1000
@@ -195,33 +196,35 @@ def render_pose(src, yaw, roll, nod):
 
 
 def _motion():
-    """Linha do tempo (yaw, roll, nod) por amostra, em FPS.
+    """Linha do tempo (yaw, roll, nod) por amostra, em FPS, sem nenhuma pausa.
 
-    Segura olhando à esquerda, gira devagar para a direita com um leve
-    excesso e acomodação, segura, e volta. A cabeça inclina e desce um
-    pouco no meio do giro, como um movimento humano.
+    O giro esquerda -> direita -> esquerda é uma curva contínua que só
+    desacelera nas pontas; por cima dela há micro-movimentos (respiração,
+    balanço, inclinação) para a cabeça nunca ficar parada. Todos os termos
+    são harmônicos do período, então o loop emenda sem salto.
     """
+    n = round(PERIOD * FPS)
+    tau = 2 * math.pi
+
+    def yaw_base(t):              # -1 (esquerda) .. +1 (direita), demora mais nas pontas
+        c = -math.cos(tau * t / PERIOD)
+        return math.copysign(abs(c) ** 0.6, c)
+
     out = []
-
-    def hold(sec, yaw):
-        n = round(sec * FPS)
-        for _ in range(n):
-            out.append((yaw, 0.0, 0.0))
-
-    def turn(sec, y0, y1, overshoot, tilt, dip):
-        n = round(sec * FPS)
-        for f in range(1, n + 1):
-            t = f / n
-            e = _smooth(t)
-            y = y0 + (y1 - y0) * e
-            y += overshoot * (y1 - y0) * math.sin(math.pi * e) * e ** 3
-            arc = math.sin(math.pi * t)
-            out.append((y, tilt * arc, dip * arc))
-
-    hold(2.2, -1.0)
-    turn(3.4, -1.0, 1.0, 0.06, math.radians(3.5), 5.0)
-    hold(2.6, 1.0)
-    turn(3.0, 1.0, -1.0, 0.03, math.radians(-2.5), 4.0)
+    for f in range(n):
+        t = f / FPS
+        dt = 1 / FPS
+        vel = (yaw_base(t + dt / 2) - yaw_base(t - dt / 2)) / dt      # velocidade do giro
+        yaw = (yaw_base(t)
+               + 0.07 * math.sin(tau * 3 * t / PERIOD + 0.6)           # balanço lento
+               + 0.035 * math.sin(tau * 7 * t / PERIOD + 1.9))         # micro ajuste
+        roll = (math.radians(1.8) * vel                                 # inclina para onde gira
+                + math.radians(1.4) * math.sin(tau * 2 * t / PERIOD + 0.3)
+                + math.radians(0.6) * math.sin(tau * 5 * t / PERIOD + 2.2))
+        nod = (2.6 * abs(vel)                                           # desce um pouco ao girar
+               + 2.2 * math.sin(tau * 4 * t / PERIOD)                   # respiração
+               + 0.9 * math.sin(tau * 9 * t / PERIOD + 0.8))
+        out.append((yaw, roll, nod))
     return out
 
 
